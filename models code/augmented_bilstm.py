@@ -19,10 +19,6 @@ from sklearn.model_selection import train_test_split
 import tensorflow as tf
 import unicodedata
 
-# =====================================
-# LOAD LABELS
-# =====================================
-
 df = pd.read_excel(
     "cleaned_labels.xlsx"
 )
@@ -31,9 +27,6 @@ df['Label'] = df['Label'].apply(
     lambda x: unicodedata.normalize("NFC", str(x))
 )
 
-# =====================================
-# BUILD VOCAB
-# =====================================
 
 all_text = ""
 
@@ -42,10 +35,6 @@ for text in df['Label']:
     all_text += str(text)
 
 vocab = sorted(set(all_text))
-
-# =====================================
-# LABEL MAPPING
-# =====================================
 
 char_to_num = {
     char: idx + 1
@@ -57,18 +46,12 @@ num_to_char = {
     for idx, char in enumerate(vocab)
 }
 
-# +2 FOR CTC BLANK AND PADDING
 vocab_size = len(vocab) + 2
 
 print(
     "Vocabulary Size:",
     vocab_size
 )
-
-# =====================================
-# PREPARE DATA
-# =====================================
-
 images = []
 
 labels = []
@@ -111,10 +94,6 @@ for i in range(len(df)):
 
         continue
 
-    # =====================================
-    # LOAD IMAGE
-    # =====================================
-
     img = cv2.imread(
         img_path,
         cv2.IMREAD_GRAYSCALE
@@ -124,9 +103,6 @@ for i in range(len(df)):
 
         continue
 
-    # =====================================
-    # PREPROCESSING
-    # =====================================
 
     img = cv2.resize(
         img,
@@ -161,10 +137,6 @@ for i in range(len(df)):
         axis=-1
     )
 
-    # =====================================
-    # ENCODE LABEL
-    # =====================================
-
     encoded = [
         char_to_num[c]
         for c in text
@@ -183,18 +155,11 @@ print(
     missing
 )
 
-# =====================================
-# PAD LABELS
-# =====================================
 
 labels = pad_sequences(
     labels,
     padding='post'
 )
-
-# =====================================
-# ARRAYS
-# =====================================
 
 X = np.array(
     images,
@@ -221,18 +186,9 @@ print(
     "y shape:",
     y.shape
 )
-
-# =====================================
-# SAVE INDICES
-# =====================================
-
 indices = np.arange(
     len(X)
 )
-
-# =====================================
-# TRAIN TEST SPLIT
-# =====================================
 
 (
     X_train,
@@ -256,18 +212,12 @@ indices = np.arange(
     random_state=42
 )
 
-# =====================================
-# SAVE TEST INDICES
-# =====================================
 
 np.save(
     "test_indices_augmented_bilstm.npy",
     test_idx
 )
 
-# =====================================
-# AUGMENT TRAINING DATA ONLY
-# =====================================
 
 augmented_images = []
 
@@ -283,9 +233,6 @@ for i in range(len(X_train)):
 
     label_len = train_label_len[i]
 
-    # =====================================
-    # ORIGINAL
-    # =====================================
 
     augmented_images.append(img)
 
@@ -301,9 +248,6 @@ for i in range(len(X_train)):
 
     rows, cols = img_uint8.shape
 
-    # =====================================
-    # ROTATION AUGMENTATION
-    # =====================================
 
     M = cv2.getRotationMatrix2D(
         (cols / 2, rows / 2),
@@ -338,9 +282,6 @@ for i in range(len(X_train)):
         label_len
     )
 
-# =====================================
-# CONVERT BACK
-# =====================================
 
 X_train = np.array(
     augmented_images,
@@ -360,9 +301,6 @@ print(
     len(X_train)
 )
 
-# =====================================
-# MODEL INPUTS
-# =====================================
 
 input_img = layers.Input(
     shape=(64,512,1),
@@ -386,10 +324,6 @@ label_length = layers.Input(
     shape=(1,),
     dtype="int64"
 )
-
-# =====================================
-# CNN BLOCKS
-# =====================================
 
 # BLOCK 1
 
@@ -456,10 +390,6 @@ print(
     x.shape
 )
 
-# =====================================
-# RESHAPE
-# =====================================
-
 x = layers.Permute((2, 1, 3))(x)
 
 shape = x.shape
@@ -472,10 +402,6 @@ x = layers.Reshape(
     )
 
 )(x)
-
-# =====================================
-# BiLSTM
-# =====================================
 
 x = layers.Bidirectional(
 
@@ -497,10 +423,6 @@ x = layers.Bidirectional(
 
 )(x)
 
-# =====================================
-# OUTPUT
-# =====================================
-
 y_pred = layers.Dense(
 
     vocab_size,
@@ -511,9 +433,6 @@ y_pred = layers.Dense(
 
 )(x)
 
-# =====================================
-# PREDICTION MODEL
-# =====================================
 
 prediction_model = models.Model(
     inputs=input_img,
@@ -522,9 +441,6 @@ prediction_model = models.Model(
 
 prediction_model.summary()
 
-# =====================================
-# OUTPUT TIMESTEPS
-# =====================================
 
 output_timesteps = prediction_model.output_shape[1]
 
@@ -540,10 +456,6 @@ train_input_len = np.ones(
 test_input_len = np.ones(
     (len(X_test),1)
 ) * output_timesteps
-
-# =====================================
-# CTC LOSS
-# =====================================
 
 loss_out = layers.Lambda(
 
@@ -564,9 +476,6 @@ loss_out = layers.Lambda(
     ]
 )
 
-# =====================================
-# TRAINING MODEL
-# =====================================
 
 training_model = models.Model(
 
@@ -580,10 +489,6 @@ training_model = models.Model(
     outputs=loss_out
 )
 
-# =====================================
-# COMPILE
-# =====================================
-
 training_model.compile(
 
     optimizer=tf.keras.optimizers.Adam(
@@ -595,10 +500,6 @@ training_model.compile(
 
 training_model.summary()
 
-# =====================================
-# DUMMY TARGETS
-# =====================================
-
 dummy_train = np.zeros(
     (len(X_train),1)
 )
@@ -606,11 +507,6 @@ dummy_train = np.zeros(
 dummy_test = np.zeros(
     (len(X_test),1)
 )
-
-# =====================================
-# CALLBACKS
-# =====================================
-
 checkpoint = ModelCheckpoint(
 
     "best_augmented_bilstm.keras",
@@ -644,9 +540,6 @@ reduce_lr = ReduceLROnPlateau(
     min_lr=1e-6
 )
 
-# =====================================
-# TRAIN
-# =====================================
 
 history = training_model.fit(
 
@@ -684,9 +577,6 @@ print(
     "\nTraining Complete!"
 )
 
-# =====================================
-# SAVE MODELS
-# =====================================
 
 training_model.save(
     "training_model_augmented_bilstm.keras"
@@ -699,10 +589,6 @@ prediction_model.save(
 print(
     "\nModels Saved!"
 )
-
-# =====================================
-# SAVE HISTORY
-# =====================================
 
 with open(
     "augmented_bilstm_history.pkl",
